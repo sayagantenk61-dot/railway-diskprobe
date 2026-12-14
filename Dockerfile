@@ -1,18 +1,20 @@
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends coreutils procps util-linux >/dev/null && rm -rf /var/lib/apt/lists/*
-RUN printf '%s\n' \
-  '#!/bin/bash' \
-  'echo "=== PROBE BEGIN ==="' \
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends coreutils procps util-linux python3-minimal >/dev/null && rm -rf /var/lib/apt/lists/*
+RUN printf '%s\n' '#!/bin/bash' \
+  'set -u' \
+  'echo "=== PROBE $(date -u +%FT%TZ) ==="' \
   'df -h /' \
-  'df -i /' \
+  'echo "--- stat -f / ---"' \
   'stat -f /' \
-  'grep " / " /proc/mounts | head -3' \
-  'head -3 /proc/self/mountinfo' \
-  'echo "--- cgroup ---"' \
-  'cat /sys/fs/cgroup/memory.max 2>/dev/null || echo NO_CGROUP_MEM' \
-  'cat /sys/fs/cgroup/io.max 2>/dev/null || echo NO_IO_MAX' \
-  'echo "=== PROBE END ==="' \
-  'sleep infinity' \
-  > /probe.sh && chmod +x /probe.sh
-CMD ["/bin/bash", "/probe.sh"]
+  'echo "--- mount root ---"' \
+  'grep -E " / | /root " /proc/mounts | head -4' \
+  'echo "--- cgroup disk io.max ---"' \
+  'cat /sys/fs/cgroup/io.max 2>/dev/null || echo "(no io.max)"' \
+  'echo "--- cgroup memory.max ---"' \
+  'cat /sys/fs/cgroup/memory.max 2>/dev/null || echo "(none)"' \
+  'echo "--- hostname ---"' \
+  'hostname' \
+  'echo "=== END PROBE ==="' \
+  > /probe.sh && chmod +x /probe.sh && echo OK
+CMD ["/bin/bash","-c","/probe.sh > /df.txt 2>&1; /probe.sh; cd / && python3 -m http.server 8080 --bind 0.0.0.0"]
